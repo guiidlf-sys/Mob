@@ -1,25 +1,30 @@
 #!/usr/bin/env bash
-# Mob — installe OpenJarvis et le configure pour un MacBook Air 8 Go.
+# Mob — installe OpenJarvis et le configure.
+# Sur un PC Windows : à lancer dans Ubuntu (WSL2), voir README.md.
+# Marche aussi tel quel sous Linux et macOS.
 #
 #   curl -fsSL https://raw.githubusercontent.com/guiidlf-sys/Mob/main/install.sh | bash
 #
 # Ce que fait ce script, dans l'ordre :
 #   1. lance l'installateur officiel d'OpenJarvis (uv, Python, Ollama, code
 #      source dans ~/.openjarvis), statistiques d'usage refusées ;
-#   2. remplace la config par celle de Mob (sauvegarde de l'ancienne) ;
-#   3. télécharge le modèle choisi et lance le diagnostic.
+#   2. remplace la config par celle de Mob (sauvegarde de l'ancienne), avec
+#      le modèle qu'OpenJarvis recommande pour la mémoire de la machine ;
+#   3. télécharge ce modèle et lance le diagnostic.
 #
 # Variables facultatives :
-#   MOB_MODEL         modèle Ollama (défaut : qwen3.5:2b)
+#   MOB_MODEL         impose un modèle Ollama (défaut : choisi selon la mémoire)
 #   OPENJARVIS_HOME   dossier d'installation (défaut : ~/.openjarvis)
 
 set -euo pipefail
 
 OFFICIAL_INSTALLER="${OPENJARVIS_INSTALLER_URL:-https://open-jarvis.github.io/OpenJarvis/install.sh}"
 MOB_CONFIG_URL="https://raw.githubusercontent.com/guiidlf-sys/Mob/main/config/config.toml"
-MOB_MODEL="${MOB_MODEL:-qwen3.5:2b}"
+FALLBACK_MODEL="qwen3.5:2b"
+MOB_MODEL="${MOB_MODEL:-}"
 OPENJARVIS_HOME="${OPENJARVIS_HOME:-$HOME/.openjarvis}"
 JARVIS="$OPENJARVIS_HOME/.venv/bin/jarvis"
+PYTHON="$OPENJARVIS_HOME/.venv/bin/python"
 CONFIG="$OPENJARVIS_HOME/config.toml"
 
 say()  { printf '\n\033[1;35m▸ %s\033[0m\n' "$*"; }
@@ -27,13 +32,22 @@ fail() { printf '\n\033[1;31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
 
 # Le nom du modèle finit dans un fichier TOML : on n'accepte que des
 # caractères de nom de modèle, rien qui puisse casser la ligne.
-[[ "$MOB_MODEL" =~ ^[A-Za-z0-9._:/-]+$ ]] || fail "MOB_MODEL invalide : $MOB_MODEL"
+valid_model() { [[ "$1" =~ ^[A-Za-z0-9._:/-]+$ ]]; }
+
+if [[ -n "$MOB_MODEL" ]] && ! valid_model "$MOB_MODEL"; then
+    fail "MOB_MODEL invalide : $MOB_MODEL"
+fi
+
+# Git Bash / MSYS2 sur Windows : OpenJarvis n'y marche pas, il faut WSL2.
+case "$(uname -s 2>/dev/null)" in
+    MINGW*|MSYS*|CYGWIN*)
+        fail "Sur Windows, lance ce script dans Ubuntu (WSL2), pas dans Git Bash.
+  1. PowerShell en administrateur : wsl --install -d Ubuntu-24.04
+  2. redémarre le PC, ouvre « Ubuntu » depuis le menu Démarrer
+  3. colle à nouveau la commande d'installation dans Ubuntu" ;;
+esac
 
 [[ "$(id -u)" -ne 0 ]] || fail "Lance ce script sans sudo : il s'installe dans ton dossier personnel."
-
-if [[ "$(uname -s)" != "Darwin" ]]; then
-    echo "Note : cette config est pensée pour un Mac, mais OpenJarvis marche aussi ici."
-fi
 
 # ── 1. Installateur officiel ───────────────────────────────────────
 say "1/3 Installation d'OpenJarvis (installateur officiel, ~3 min)"
@@ -54,6 +68,16 @@ if [[ -n "$SCRIPT_DIR" && -f "$SCRIPT_DIR/config/config.toml" ]]; then
     cp "$SCRIPT_DIR/config/config.toml" "$TMP_CONFIG"
 else
     curl -fsSL "$MOB_CONFIG_URL" -o "$TMP_CONFIG"
+fi
+# Modèle : celui qu'OpenJarvis recommande pour la mémoire détectée, sauf si
+# MOB_MODEL en impose un. Sous WSL2, c'est la mémoire allouée à Linux
+# (la moitié de celle du PC par défaut) qui compte.
+if [[ -z "$MOB_MODEL" ]]; then
+    MOB_MODEL="$("$PYTHON" -c 'from openjarvis.core.config import detect_hardware, recommend_model; print(recommend_model(detect_hardware(), "ollama"))' 2>/dev/null || true)"
+    if [[ -z "$MOB_MODEL" ]] || ! valid_model "$MOB_MODEL"; then
+        MOB_MODEL="$FALLBACK_MODEL"
+    fi
+    echo "    modèle choisi selon la mémoire de la machine : $MOB_MODEL"
 fi
 sed -i.bak "s|^default_model = \".*\"|default_model = \"$MOB_MODEL\"|" "$TMP_CONFIG"
 rm -f "$TMP_CONFIG.bak"
