@@ -1,0 +1,72 @@
+# Mob — configuration OpenJarvis
+# Réglée pour un MacBook Air à 8 Go de mémoire unifiée : tout tourne en local,
+# rien ne part vers un service cloud. install.sh la copie dans
+# ~/.openjarvis/config.toml (l'ancienne est sauvegardée à côté).
+
+# ── Le modèle ──────────────────────────────────────────────────────
+[intelligence]
+# OpenJarvis choisit lui-même qwen3.5:2b pour 8 Go : (8 − 4) × 0,8 = 3,2 Go
+# utilisables. Le 4b (~3,4 Go) tient aussi mais fait swapper le Mac dès que
+# le navigateur est ouvert. Pour l'essayer : MOB_MODEL=qwen3.5:4b ./install.sh
+default_model = "qwen3.5:2b"
+temperature = 0.4
+max_tokens = 1024
+
+# ── Le moteur : Ollama, en local ───────────────────────────────────
+[engine]
+default = "ollama"
+
+[engine.ollama]
+host = "http://localhost:11434"
+
+# ── L'agent : il peut se servir d'outils ───────────────────────────
+[agent]
+default_agent = "orchestrator"
+max_turns = 6
+# Outils sûrs uniquement. shell_exec et code_interpreter sont volontairement
+# absents : un petit modèle qui lance des commandes sur ton Mac, non.
+tools = "calculator,think,web_search,file_read,memory_store,memory_search"
+context_from_memory = true
+system_prompt = """Tu es Mob, l'assistant personnel de son utilisateur.
+Tu réponds toujours en français, de façon claire et concise.
+Pour un calcul, utilise l'outil calculator plutôt que de calculer de tête.
+Pour une information récente, utilise web_search.
+Quand tu ne sais pas, dis-le au lieu d'inventer."""
+
+[system_prompt]
+include_current_time = true
+timezone = "Europe/Paris"
+
+# ── Mémoire locale ─────────────────────────────────────────────────
+[tools.storage]
+default_backend = "sqlite"
+db_path = "~/.openjarvis/memory.db"
+
+# ── Confidentialité ────────────────────────────────────────────────
+# Aucune statistique envoyée à l'équipe OpenJarvis.
+[analytics]
+enabled = false
+choice_recorded = true
+
+# Télémétrie et traces : stockées uniquement sur le Mac (SQLite local).
+[telemetry]
+enabled = true
+db_path = "~/.openjarvis/telemetry.db"
+
+[traces]
+enabled = true
+db_path = "~/.openjarvis/traces.db"
+
+[learning]
+enabled = false
+
+# Masque les secrets (clés, mots de passe) dans les journaux.
+[security]
+profile = "personal"
+
+# ── Serveur (jarvis serve / jarvis gui) ────────────────────────────
+# Écoute seulement sur le Mac lui-même, pas sur le réseau local.
+[server]
+host = "127.0.0.1"
+port = 8000
+agent = "orchestrator"
