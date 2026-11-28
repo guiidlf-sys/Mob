@@ -19,36 +19,48 @@ donc il reste à jour. **Ne recopie pas le code d'OpenJarvis dans ce dépôt.**
 
 L'ancien projet (web app `docs/`, app iOS `mobile/`, raccourci, `jarvis.py`,
 relais `worker/`) reste dans l'historique git. Le site GitHub Pages servait
-`docs/` depuis `main` : il disparaît à la fusion de cette refonte.
+`docs/` depuis `main` : il a disparu avec la fusion de la PR #11.
 
 ## Matériel de l'utilisateur et choix qui en découlent
 
-MacBook Air, **8 Go de mémoire unifiée**. D'où :
+**PC Windows**, pas de Mac (l'utilisateur l'a précisé après une première version écrite
+pour un MacBook Air, sur la foi de l'ancien CLAUDE.md : ne réintroduis pas
+d'hypothèse Mac). Mémoire et carte graphique inconnues. D'où :
 
-- **`qwen3.5:2b`** : c'est ce que choisit `recommend_model()` d'OpenJarvis
-  lui-même pour 8 Go (`(8 − 4) × 0,8 = 3,2` Go utilisables). Le 4b reste
-  possible via `MOB_MODEL=qwen3.5:4b`, mais pas par défaut.
+- **WSL2 + `install.sh`**, pas l'installateur Windows natif d'OpenJarvis :
+  celui-ci exige Python, Git, Rust et les outils de compilation MSVC
+  (plusieurs Go), et la doc d'OpenJarvis recommande WSL2. `install.sh`
+  refuse Git Bash/MSYS avec les étapes WSL2 en français.
+- **Modèle choisi à l'installation** par `recommend_model(detect_hardware(),
+  "ollama")` d'OpenJarvis, repli `qwen3.5:2b` si l'appel échoue ;
+  `MOB_MODEL` l'impose. Sous WSL2, Linux ne voit que la moitié de la RAM
+  du PC par défaut. `config/config.toml` garde `qwen3.5:2b` comme valeur de
+  repli (le test `check_config.py` s'y attend).
 - **Local uniquement** : décision tranchée avec l'utilisateur dans l'ancien
-  projet (gratuit + privé, capacité plafonnée par le matériel). Ne bascule
-  pas vers un fournisseur cloud sans qu'il le redemande. L'installateur
-  officiel passe `--prefer-cloud-when-available`, mais c'est sans effet
-  ici : notre config écrase la sienne et impose `engine = "ollama"`.
+  projet (gratuit + privé). Ne bascule pas vers un fournisseur cloud sans
+  qu'il le redemande. L'installateur officiel passe
+  `--prefer-cloud-when-available`, sans effet ici : notre config écrase la
+  sienne et impose `engine = "ollama"`.
 
 ## Ce qui a été vérifié, et comment
 
-Dans un conteneur cloud (pas sur le Mac de l'utilisateur) :
+Dans un conteneur cloud (pas sur le PC de l'utilisateur) :
 
 - le vrai paquet `openjarvis` installé depuis le dépôt : `jarvis config show`
   charge la config sans erreur, chaque champ est relu par `load_config()`
   (16/16), les 6 outils existent dans le `ToolRegistry`, `jarvis doctor` ne
   signale aucun échec ;
-- `install.sh` de bout en bout avec un **faux** installateur officiel (le
+- `install.sh` de bout en bout avec un **faux** installateur officiel (qui
+  doit fournir `.venv/bin/jarvis` **et** `.venv/bin/python`, en scripts
+  relais : un lien symbolique perd le venv) (le
   vrai est sur `open-jarvis.github.io`, bloqué par le proxy du conteneur) :
-  sauvegarde de l'ancienne config, substitution de `MOB_MODEL`, refus sous
-  root, refus d'un `MOB_MODEL` contenant des guillemets ou un `;`.
+  sauvegarde de l'ancienne config, choix auto du modèle (15,7 Go → 4b),
+  `MOB_MODEL` imposé, refus sous root, sous Git Bash (faux `uname`), et d'un
+  `MOB_MODEL` contenant des guillemets ou un `;`.
 
 **Pas vérifié** : Ollama et le modèle (ollama.com bloqué dans le
-conteneur), donc aucune vraie réponse du modèle. Rien n'a tourné sur macOS.
+conteneur), donc aucune vraie réponse du modèle. Rien n'a tourné sous
+Windows/WSL2.
 Ne prétends pas le contraire.
 
 ## Pièges trouvés en lisant le code d'OpenJarvis
@@ -61,8 +73,8 @@ Ne prétends pas le contraire.
   garde le serveur sur `127.0.0.1`. Le profil `server`, lui, ouvre sur
   `0.0.0.0` : ne le mets pas.
 - `web_search` en mode `auto` retombe sur DuckDuckGo sans clé.
-- `shell_exec` et `code_interpreter` sont exclus exprès : un modèle de 2B
-  qui lance des commandes sur le Mac de l'utilisateur, non.
+- `shell_exec` et `code_interpreter` sont exclus exprès : un petit modèle
+  qui lance des commandes sur le PC de l'utilisateur, non.
 
 ## Conventions
 
