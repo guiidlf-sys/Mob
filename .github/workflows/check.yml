@@ -1,0 +1,26 @@
+name: Vérifier l'installation Mob
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"   # chaque lundi : OpenJarvis a-t-il changé son format ?
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Syntaxe du script
+        run: bash -n install.sh
+      - name: Installer OpenJarvis (dernière version)
+        run: |
+          git clone --depth 1 https://github.com/open-jarvis/OpenJarvis.git /tmp/OpenJarvis
+          pip install -e /tmp/OpenJarvis
+      - name: La config Mob est acceptée par OpenJarvis
+        run: OPENJARVIS_HOME=$(mktemp -d) python tests/check_config.py
